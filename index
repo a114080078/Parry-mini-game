@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>刃境：瞬閃彈反 (Blade Echo: Perfect Parry)</title>
+    <!-- 引入 Tailwind CSS 用於精美的 UI 佈局 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #06060a;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden;
+        }
+        .action-font {
+            font-family: 'ZCOOL KuaiLe', cursive, sans-serif;
+        }
+    </style>
+</head>
+<body class="w-full h-screen flex flex-col items-center justify-between p-4 relative text-white">
+
+    <!-- 背景粒子特效與網格 -->
+    <div class="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(6,6,10,0.85),rgba(6,6,10,0.98))],_url('https://images.unsplash.com/photo-1579546929518-9e396f3cc809?q=80&w=1200') bg-cover bg-center -z-10 opacity-25"></div>
+    <div class="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,_rgba(0,0,0,0.45)_50%),_linear-gradient(90deg,_rgba(255,0,0,0.03),_rgba(0,255,0,0.01),_rgba(0,0,255,0.03))] bg-[size:100%_4px,_6px_100%] pointer-events-none -z-10"></div>
+
+    <!-- 頂端狀態欄 & 關卡指示 -->
+    <div class="w-full max-w-4xl flex justify-between items-center mt-2 z-10">
+        <div class="flex flex-col">
+            <h1 class="text-2xl md:text-3xl font-extrabold tracking-wider text-red-500 action-font">刃境 <span class="text-gray-300 text-lg font-normal">BLADE ECHO</span></h1>
+            <p class="text-xs text-gray-400">節奏連段來襲！跟隨縮圈與聲音的律動（像音遊一樣）連續彈反！</p>
+        </div>
+        <div class="text-right">
+            <div class="text-xs text-gray-400 uppercase tracking-widest">當前關卡</div>
+            <div id="stage-display" class="text-3xl font-black text-yellow-400 action-font">STAGE 1</div>
+        </div>
+    </div>
+
+    <!-- 主戰場區域 (Canvas 自適應大小) -->
+    <div class="w-full max-w-4xl flex-grow flex flex-col justify-center items-center relative my-4">
+        <!-- 浮動 UI 元素：血量與韌性 (覆蓋在 Canvas 之上以達到完美質感) -->
+        <div class="absolute top-4 inset-x-0 flex justify-between px-6 pointer-events-none z-10">
+            <!-- 玩家狀態 -->
+            <div class="flex flex-col gap-1 w-2/5 max-w-[280px]">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-blue-400 tracking-wider uppercase">玩家 (Player)</span>
+                    <div id="player-hp" class="flex gap-1 text-red-500 text-lg filter drop-shadow-[0_0_6px_rgba(239,68,68,0.7)]">
+                        ❤️ ❤️ ❤️
+                    </div>
+                </div>
+                <!-- 玩家自訂韌性條 -->
+                <div class="w-full h-3 bg-black border border-blue-500/30 rounded-sm overflow-hidden p-[1px]">
+                    <div id="player-posture-bar" class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-100 shadow-[0_0_8px_rgba(59,130,246,0.5)]" style="width: 0%"></div>
+                </div>
+                <div class="text-[10px] text-gray-400 flex justify-between">
+                    <span>架勢穩定度</span>
+                    <span id="player-posture-txt">0%</span>
+                </div>
+            </div>
+
+            <!-- 敵方狀態 -->
+            <div class="flex flex-col gap-1 w-2/5 max-w-[280px] items-end text-right">
+                <div class="flex items-center justify-between w-full">
+                    <span id="enemy-name" class="text-xs font-bold text-red-400 tracking-wider uppercase">初試木人 (Lv.1)</span>
+                    <span id="enemy-status" class="text-xs font-bold text-yellow-400 animate-pulse hidden">可處決!</span>
+                </div>
+                <!-- 敵方韌性條 -->
+                <div class="w-full h-3 bg-black border border-red-500/30 rounded-sm overflow-hidden p-[1px]">
+                    <div id="enemy-posture-bar" class="h-full bg-gradient-to-l from-red-600 to-orange-400 transition-all duration-100 shadow-[0_0_8px_rgba(239,68,68,0.5)]" style="width: 0%"></div>
+                </div>
+                <div class="text-[10px] text-gray-400 flex justify-between w-full">
+                    <span>破防進度</span>
+                    <span id="enemy-posture-txt">0%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 節奏連段進度指示器 -->
+        <div id="combo-indicator" class="absolute top-20 left-1/2 -translate-x-1/2 bg-black/80 border border-red-500/30 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest text-red-400 uppercase hidden z-20 shadow-[0_0_15px_rgba(239,68,68,0.2)]">
+            敵方連擊中: <span id="combo-step" class="text-white text-sm font-black">1 / 3</span>
+        </div>
+
+        <!-- 遊戲中心畫板 -->
+        <div class="w-full h-full relative border border-white/10 rounded-xl overflow-hidden bg-black/50 backdrop-blur-sm shadow-2xl">
+            <canvas id="gameCanvas" class="w-full h-full block cursor-pointer"></canvas>
+            
+            <!-- 螢幕震撼閃光遮罩 -->
+            <div id="flash-overlay" class="absolute inset-0 bg-white pointer-events-none opacity-0 transition-opacity duration-75"></div>
+            
+            <!-- 判定和操作浮現提示 (完美/普通/懲罰) -->
+            <div id="verdict-banner" class="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none z-20 text-center scale-75 opacity-0 transition-all duration-150">
+                <h1 id="verdict-text" class="text-5xl md:text-7xl font-black tracking-widest action-font text-yellow-400 drop-shadow-[0_0_15px_rgba(234,179,8,0.8)]">PERFECT</h1>
+                <p id="verdict-sub" class="text-sm tracking-wider text-gray-300 mt-2">KANG! 完美彈反</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部控制提示與交互按鍵 -->
+    <div class="w-full max-w-4xl flex flex-col items-center gap-3 mb-2 z-10">
+        <!-- 行動端大面積觸控彈反按鈕 -->
+        <button id="parry-btn" class="w-full md:max-w-md h-16 bg-gradient-to-r from-red-700 via-red-600 to-red-700 hover:from-red-600 hover:to-red-500 active:scale-95 transition-all rounded-xl font-bold tracking-widest shadow-[0_0_15px_rgba(220,38,38,0.4)] border border-red-400/30 flex items-center justify-center gap-2 text-lg">
+            <svg class="w-6 h-6 animate-ping absolute opacity-40 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            <span class="relative">點擊此區域 或 按[空白鍵] 連續彈反！</span>
+        </button>
+        <div class="flex justify-between w-full text-xs text-gray-500 px-2">
+            <span>※ 跟隨拍子的收圈節奏連續彈反！胡亂按鍵會進入 0.4 秒硬直。</span>
+            <span>開發者狀態: <span id="debug-state" class="text-gray-400">準備就緒</span></span>
+        </div>
+    </div>
+
+    <!-- 遊戲主選單 / 死亡結算覆蓋層 -->
+    <div id="modal-overlay" class="absolute inset-0 bg-black/95 backdrop-blur-md flex flex-col items-center justify-center z-50 p-6 transition-all duration-300">
+        <div class="max-w-md w-full text-center space-y-6">
+            <div class="space-y-2">
+                <h1 id="modal-title" class="text-4xl md:text-5xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-red-500 to-yellow-400 action-font">
+                    刃境：瞬閃彈反
+                </h1>
+                <p id="modal-desc" class="text-sm text-gray-400">
+                    這是一款高反饋的節奏格鬥遊戲。你需要像玩音遊一樣，觀察敵人的連段縮圈節奏，連續按下彈反！
+                </p>
+            </div>
+
+            <!-- 規則說明 -->
+            <div class="bg-gray-900/80 border border-white/5 rounded-lg p-4 text-left text-xs space-y-3">
+                <div class="flex items-center gap-3">
+                    <span class="w-6 h-6 rounded-full bg-yellow-500/20 text-yellow-400 flex items-center justify-center font-bold">1</span>
+                    <p class="text-gray-300">敵人會以<strong class="text-yellow-400">連續招式（Combo）</strong>發動猛烈進攻，每一次攻擊都有對應的縮圈與音聲提示。</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="w-6 h-6 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center font-bold">2</span>
+                    <p class="text-gray-300">緊跟節拍！當黃色十字閃光爆裂的瞬間，精確按下<strong class="text-red-400">彈反 (KANG!)</strong>。越往後難度越高，連段節奏會產生快慢變奏。</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">3</span>
+                    <p class="text-gray-300">嚴禁胡亂按鍵，否則會進入 0.4 秒<strong class="text-red-500">無法防禦的硬直懲罰</strong>。</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="w-6 h-6 rounded-full bg-green-500/20 text-green-400 flex items-center justify-center font-bold">4</span>
+                    <p class="text-gray-300">敵方韌性崩潰（蓄滿）時，按下彈反鍵施展帥氣的<strong class="text-green-400">一閃處決</strong>晉級！</p>
+                </div>
+            </div>
+
+            <div id="game-stats" class="hidden py-2 border-y border-white/10 my-4 text-left space-y-1">
+                <p class="text-sm text-gray-400">戰鬥表現總結：</p>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div>到達關卡: <span id="stat-stage" class="text-yellow-400 font-bold">1</span></div>
+                    <div>處決人數: <span id="stat-kills" class="text-red-400 font-bold">0</span></div>
+                    <div>完美彈反: <span id="stat-parries" class="text-green-400 font-bold">0</span></div>
+                    <div>普通擋拆: <span id="stat-blocks" class="text-blue-400 font-bold">0</span></div>
+                </div>
+            </div>
+
+            <button id="start-btn" class="w-full py-4 bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-400 hover:to-orange-400 text-black font-extrabold tracking-widest text-lg rounded-xl transition-all shadow-[0_0_25px_rgba(245,158,11,0.3)] hover:scale-105 active:scale-95">
+                進入瞬閃之境
+            </button>
+        </div>
+    </div>
+
+    <!-- JavaScript 遊戲邏輯與 Web Audio 合成 -->
+    <script>
+        // ==========================================
+        // 1. 聲音引擎 (即時合成金屬撞擊聲)
+        // ==========================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // 普通彈反 (Ding)
+            playParry() {
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(987.77, now); 
+                osc1.frequency.exponentialRampToValueAtTime(1400, now + 0.05);
+
+                osc2.type = 'triangle';
+                osc2.frequency.setValueAtTime(1975.53, now); 
+                
+                gain.gain.setValueAtTime(0.12, now); // 音量由 0.45 調降至 0.12，使聲音溫和清脆
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+                osc1.connect(gain);
+                osc2.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + 0.3);
+                osc2.stop(now + 0.3);
+            }
+
+            // 完美彈反 (Kang!!!)
+            playPerfectParry() {
+                this.init();
+                const now = this.ctx.currentTime;
+                const freqs = [880, 1150, 1760, 2200, 3200];
+                const gainNode = this.ctx.createGain();
+                
+                gainNode.gain.setValueAtTime(0.20, now); // 音量由 0.75 調降至 0.20，保留震撼金屬感但不再刺耳
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+
+                const delay = this.ctx.createDelay();
+                delay.delayTime.value = 0.06;
+                const feedback = this.ctx.createGain();
+                feedback.gain.value = 0.3;
+
+                freqs.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    osc.type = (idx % 2 === 0) ? 'sine' : 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 1.04, now + 0.02);
+                    osc.connect(gainNode);
+                    osc.start(now);
+                    osc.stop(now + 1.2);
+                });
+
+                gainNode.connect(this.ctx.destination);
+                gainNode.connect(delay);
+                delay.connect(feedback);
+                feedback.connect(delay);
+                delay.connect(this.ctx.destination);
+            }
+
+            // 受擊 (Slash)
+            playHurt() {
+                this.init();
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.15;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(400, now);
+                filter.frequency.exponentialRampToValueAtTime(60, now + 0.15);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                const osc = this.ctx.createOscillator();
+                const oscGain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(90, now);
+                osc.frequency.linearRampToValueAtTime(40, now + 0.15);
+                
+                oscGain.gain.setValueAtTime(0.5, now);
+                oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+                osc.connect(oscGain);
+                oscGain.connect(this.ctx.destination);
+
+                noise.start(now);
+                osc.start(now);
+                noise.stop(now + 0.2);
+                osc.stop(now + 0.2);
+            }
+
+            // 空揮落空
+            playMiss() {
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(260, now);
+                osc.frequency.exponentialRampToValueAtTime(70, now + 0.18);
+
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+
+            // 縮圈預警音（配合音遊節奏）
+            playWarning(pitch = 1400) {
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(pitch, now);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + 0.06);
+            }
+
+            // 處決一閃
+            playExecute() {
+                this.init();
+                const now = this.ctx.currentTime;
+                
+                const osc = this.ctx.createOscillator();
+                const oscGain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(30, now + 0.6);
+
+                oscGain.gain.setValueAtTime(0.85, now);
+                oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+
+                const chime = this.ctx.createOscillator();
+                const chimeGain = this.ctx.createGain();
+                chime.type = 'square';
+                chime.frequency.setValueAtTime(440, now);
+                chimeGain.gain.setValueAtTime(0.4, now);
+                chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+
+                osc.connect(oscGain);
+                oscGain.connect(this.ctx.destination);
+                chime.connect(chimeGain);
+                chimeGain.connect(this.ctx.destination);
+
+                osc.start(now);
+                chime.start(now);
+                osc.stop(now + 0.7);
+                chime.stop(now + 0.7);
+            }
+        }
+
+        const audio = new SoundEngine();
+
+        // ==========================================
+        // 2. 遊戲狀態與連段配置
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            const rect = canvas.parentNode.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const GAME_STATE = {
+            isPlaying: false,
+            stage: 1,
+            kills: 0,
+            
+            player: {
+                hp: 3,
+                maxHp: 3,
+                posture: 0,
+                maxPosture: 100,
+                status: 'idle', // 'idle', 'parry', 'punished', 'hurt', 'stunned'
+                timer: 0,
+                x: 0,
+                y: 0,
+                color: '#3b82f6',
+                swordAngle: 0
+            },
+
+            enemy: {
+                name: '初試木人',
+                posture: 0,
+                maxPosture: 80,
+                status: 'idle', // 'idle', 'anticipating', 'attacking', 'hurt', 'broken'
+                timer: 0,
+                maxTimer: 0,    
+                x: 0,
+                y: 0,
+                color: '#ef4444',
+                swordAngle: 0,
+
+                // 音遊式連段節奏設計
+                comboQueue: [],      // 儲存當前正在進行的招式連段
+                comboIndex: 0,       // 當前進行到連擊的第幾下
+                totalComboCount: 0,  // 當前連擊總段數
+                betweenAttackTimer: 0, // 連擊之間的空隙定時
+                swordSide: 1,        // 1 = 右揮, -1 = 左劈 (用於流暢動作銜接)
+                
+                activeWindow: 300,   // 300ms 閃光窗口 (恆定)
+            },
+
+            particles: [],
+            cameraShake: { x: 0, y: 0, duration: 0, intensity: 0 },
+            screenFlash: 0,
+            
+            stats: {
+                perfectParries: 0,
+                normalBlocks: 0
+            }
+        };
+
+        // ==========================================
+        // 🎼 譜面設計：不同難度敵人的連段樂譜
+        // ==========================================
+        // antic: 縮圈蓄力時長 (ms) - 決定預警節奏快慢
+        // rest: 此招擊出後，距離下一招出手的休息時間 (ms) - 決定連貫性
+        const STAGE_COMBOS = {
+            1: [
+                { name: "平砍二連", sequence: [{ antic: 1000, rest: 400 }, { antic: 800, rest: 2000 }] }
+            ],
+            2: [
+                { name: "疾風三連擊", sequence: [{ antic: 800, rest: 350 }, { antic: 700, rest: 350 }, { antic: 600, rest: 2000 }] }
+            ],
+            3: [
+                { name: "變奏重劈", sequence: [{ antic: 900, rest: 200 }, { antic: 450, rest: 450 }, { antic: 900, rest: 2000 }] } // 慢-快-慢
+            ],
+            4: [
+                { name: "狂瀾四連段", sequence: [{ antic: 650, rest: 300 }, { antic: 650, rest: 300 }, { antic: 500, rest: 300 }, { antic: 800, rest: 2200 }] }
+            ],
+            5: [
+                { name: "鬼神節奏斬", sequence: [{ antic: 850, rest: 150 }, { antic: 400, rest: 150 }, { antic: 400, rest: 500 }, { antic: 950, rest: 2500 }] } // 混亂節奏
+            ]
+        };
+
+        const ENEMY_NAMES = [
+            "練習用木人", "道館二師兄", "竹林浪人", "幕府先鋒將", "影之劊子手", "極惡神速修羅"
+        ];
+
+        function getEnemyConfig(stage) {
+            const nameIdx = Math.min(Math.floor((stage - 1) / 2), ENEMY_NAMES.length - 1);
+            const scale = 1 + (stage - 1) * 0.15;
+            
+            // 隨機選擇對應階段或更低階段的連段譜面，高於 Stage 5 則完全隨機組合
+            let comboPattern;
+            if (stage <= 5) {
+                const list = STAGE_COMBOS[stage];
+                comboPattern = list[Math.floor(Math.random() * list.length)];
+            } else {
+                // 超高難度：隨機生成 4~6 段極限變速連斬
+                const seq = [];
+                const count = Math.min(6, 4 + Math.floor(Math.random() * 3));
+                for(let i=0; i < count; i++) {
+                    seq.push({
+                        antic: Math.max(350, 800 - (stage * 30) - Math.random() * 300),
+                        rest: i === count - 1 ? 2000 : Math.max(120, 300 - Math.random() * 150)
+                    });
+                }
+                comboPattern = { name: "無定式狂瀾劈", sequence: seq };
+            }
+
+            return {
+                name: `${ENEMY_NAMES[nameIdx]} (Stage ${stage})`,
+                maxPosture: Math.round(70 + stage * 18),
+                color: stage % 2 === 0 ? "#ec4899" : "#ef4444",
+                comboTemplate: comboPattern
+            };
+        }
+
+        // ==========================================
+        // 3. 特效與粒子
+        // ==========================================
+        class Particle {
+            constructor(x, y, color, speed, size, life, type = 'spark') {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.vx = (Math.random() - 0.5) * speed;
+                this.vy = (Math.random() - 0.5) * speed - (type === 'spark' ? 2 : 0);
+                this.size = Math.random() * size + 2;
+                this.maxLife = life;
+                this.life = life;
+                this.type = type; // 'spark', 'ring', 'slash'
+                this.alpha = 1;
+            }
+
+            update(dt) {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= dt;
+                this.alpha = Math.max(0, this.life / this.maxLife);
+                if (this.type === 'ring') {
+                    this.size += 6;
+                }
+            }
+
+            draw(c) {
+                c.save();
+                c.globalAlpha = this.alpha;
+                c.shadowBlur = 12;
+                c.shadowColor = this.color;
+                
+                if (this.type === 'ring') {
+                    c.strokeStyle = this.color;
+                    c.lineWidth = 4;
+                    c.beginPath();
+                    c.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    c.stroke();
+                } else if (this.type === 'slash') {
+                    c.strokeStyle = this.color;
+                    c.lineWidth = this.size;
+                    c.beginPath();
+                    c.moveTo(this.x - this.vx * 3.5, this.y - this.vy * 3.5);
+                    c.lineTo(this.x + this.vx * 3.5, this.y + this.vy * 3.5);
+                    c.stroke();
+                } else {
+                    c.fillStyle = this.color;
+                    c.beginPath();
+                    c.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    c.fill();
+                }
+                c.restore();
+            }
+        }
+
+        function triggerShake(intensity, duration) {
+            GAME_STATE.cameraShake = { x: 0, y: 0, duration: duration, intensity: intensity };
+        }
+
+        function triggerFlash() {
+            GAME_STATE.screenFlash = 0.6;
+            const flash = document.getElementById('flash-overlay');
+            flash.style.opacity = '0.55';
+            setTimeout(() => { flash.style.opacity = '0'; }, 85);
+        }
+
+        function spawnParryParticles(x, y, isPerfect) {
+            const count = isPerfect ? 45 : 20;
+            const color = isPerfect ? '#f59e0b' : '#ffffff';
+            const speed = isPerfect ? 15 : 8;
+            
+            for (let i = 0; i < count; i++) {
+                GAME_STATE.particles.push(new Particle(x, y, color, speed, 5, 0.45, 'slash'));
+            }
+
+            if (isPerfect) {
+                GAME_STATE.particles.push(new Particle(x, y, '#ef4444', 0, 8, 0.35, 'ring'));
+                GAME_STATE.particles.push(new Particle(x, y, '#fb923c', 0, 18, 0.25, 'ring'));
+            }
+        }
+
+        function spawnSlashParticles(x, y) {
+            for (let i = 0; i < 25; i++) {
+                GAME_STATE.particles.push(new Particle(x, y, '#ef4444', 10, 3.5, 0.4, 'spark'));
+            }
+        }
+
+        function showVerdict(text, sub, type) {
+            const banner = document.getElementById('verdict-banner');
+            const txt = document.getElementById('verdict-text');
+            const subtxt = document.getElementById('verdict-sub');
+
+            txt.innerText = text;
+            subtxt.innerText = sub;
+
+            if (type === 'perfect') {
+                txt.className = "text-5xl md:text-7xl font-black tracking-widest action-font text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.95)] animate-bounce";
+            } else if (type === 'block') {
+                txt.className = "text-5xl md:text-7xl font-black tracking-widest action-font text-yellow-400 drop-shadow-[0_0_15px_rgba(234,179,8,0.75)]";
+            } else if (type === 'punish') {
+                txt.className = "text-5xl md:text-7xl font-black tracking-widest action-font text-gray-500 drop-shadow-[0_0_10px_rgba(107,114,128,0.5)]";
+            } else if (type === 'execute') {
+                txt.className = "text-5xl md:text-7xl font-black tracking-widest action-font text-green-400 drop-shadow-[0_0_25px_rgba(74,222,128,0.9)] animate-pulse";
+            }
+
+            banner.style.opacity = '1';
+            banner.style.transform = 'translate(-50%, -50%) scale(1.1)';
+            
+            if (window.verdictTimeout) clearTimeout(window.verdictTimeout);
+            window.verdictTimeout = setTimeout(() => {
+                banner.style.opacity = '0';
+                banner.style.transform = 'translate(-50%, -50%) scale(0.8)';
+            }, 800);
+        }
+
+        // ==========================================
+        // 4. 音遊連擊式遊戲邏輯
+        // ==========================================
+        function initGame() {
+            GAME_STATE.isPlaying = true;
+            GAME_STATE.stage = 1;
+            GAME_STATE.kills = 0;
+            GAME_STATE.stats.perfectParries = 0;
+            GAME_STATE.stats.normalBlocks = 0;
+
+            GAME_STATE.player.hp = 3;
+            GAME_STATE.player.posture = 0;
+            GAME_STATE.player.status = 'idle';
+            GAME_STATE.particles = [];
+
+            setupNextEnemy();
+            updateUI();
+            
+            // 延遲1秒後開啟第一輪攻勢
+            setTimeout(() => {
+                startNewComboSequence();
+            }, 1000);
+        }
+
+        // 設置下一個敵人，加載其對應關卡的音遊連擊樂譜
+        function setupNextEnemy() {
+            const conf = getEnemyConfig(GAME_STATE.stage);
+            GAME_STATE.enemy.name = conf.name;
+            GAME_STATE.enemy.maxPosture = conf.maxPosture;
+            GAME_STATE.enemy.posture = 0;
+            GAME_STATE.enemy.status = 'idle';
+            GAME_STATE.enemy.color = conf.color;
+            
+            // 讀取關卡連擊譜
+            GAME_STATE.enemy.comboTemplate = conf.comboTemplate;
+            GAME_STATE.enemy.comboQueue = [];
+            GAME_STATE.enemy.comboIndex = 0;
+
+            GAME_STATE.enemy.swordAngle = 0;
+            GAME_STATE.player.swordAngle = 0;
+            GAME_STATE.player.status = 'idle';
+            GAME_STATE.player.posture = Math.max(0, GAME_STATE.player.posture - 50); 
+            updateUI();
+        }
+
+        // 開始一個完整的連擊回合（Combo Round）
+        function startNewComboSequence() {
+            if (!GAME_STATE.isPlaying || GAME_STATE.enemy.status === 'broken' || GAME_STATE.enemy.status === 'hurt') return;
+
+            const seq = GAME_STATE.enemy.comboTemplate.sequence;
+            GAME_STATE.enemy.comboQueue = [...seq];
+            GAME_STATE.enemy.comboIndex = 0;
+            GAME_STATE.enemy.totalComboCount = seq.length;
+
+            // 顯示連擊指示器 UI
+            const indicator = document.getElementById('combo-indicator');
+            indicator.classList.remove('hidden');
+            document.getElementById('combo-step').innerText = `1 / ${seq.length}`;
+
+            // 發動連段第一招
+            triggerNextAttackInCombo();
+        }
+
+        // 步進執行當前 Combo 隊列中的下一次攻擊
+        function triggerNextAttackInCombo() {
+            if (!GAME_STATE.isPlaying || GAME_STATE.enemy.status === 'broken' || GAME_STATE.enemy.status === 'hurt') {
+                hideComboIndicator();
+                return;
+            }
+
+            const idx = GAME_STATE.enemy.comboIndex;
+            const queue = GAME_STATE.enemy.comboQueue;
+
+            if (idx >= queue.length) {
+                // 連擊全部放完！敵人進入一段冷卻時間，然後開啟下一輪連擊
+                hideComboIndicator();
+                GAME_STATE.enemy.status = 'idle';
+                
+                // 隨機一段喘息空隙，然後開啟新的一輪疾風連斬
+                const breatheTime = 1200 + Math.random() * 800;
+                if (window.nextComboTimeout) clearTimeout(window.nextComboTimeout);
+                window.nextComboTimeout = setTimeout(() => {
+                    startNewComboSequence();
+                }, breatheTime);
+                return;
+            }
+
+            // 讀取當前節拍設定
+            const currentAttack = queue[idx];
+            GAME_STATE.enemy.status = 'anticipating';
+            GAME_STATE.enemy.timer = currentAttack.antic;
+            GAME_STATE.enemy.maxTimer = currentAttack.antic;
+
+            // 調整敵人大劍方向（左右交替揮砍，製造極強連貫打擊感）
+            GAME_STATE.enemy.swordSide = GAME_STATE.enemy.swordSide * -1;
+
+            // 根據拍子快慢發出不同音調的警報
+            const warningPitch = 1200 + (idx * 150);
+            audio.playWarning(warningPitch);
+
+            // 更新 UI 指示
+            document.getElementById('combo-step').innerText = `${idx + 1} / ${queue.length}`;
+        }
+
+        function hideComboIndicator() {
+            document.getElementById('combo-indicator').classList.add('hidden');
+        }
+
+        // 玩家進行彈反指令
+        function handleParryInput() {
+            if (!GAME_STATE.isPlaying) return;
+            audio.init();
+
+            if (GAME_STATE.player.status === 'punished') {
+                document.getElementById('debug-state').innerText = '硬直中，無法彈反！';
+                return;
+            }
+
+            if (GAME_STATE.player.status === 'stunned') {
+                return;
+            }
+
+            // 1. 處決判定
+            if (GAME_STATE.enemy.status === 'broken') {
+                executeEnemy();
+                return;
+            }
+
+            // 2. 處於閃光判定窗口
+            if (GAME_STATE.enemy.status === 'attacking') {
+                const timeLeft = GAME_STATE.enemy.timer; // 300ms 窗口
+                
+                if (timeLeft >= 150) {
+                    performPerfectParry();
+                } else {
+                    performNormalBlock();
+                }
+                return;
+            }
+
+            // 3. 落空受罰
+            triggerPunishment();
+        }
+
+        // 完美彈反
+        function performPerfectParry() {
+            // 彈反成功！立即使當前攻擊退場，但【不中斷敵人的連段】
+            // 像音遊一樣，迅速切換到下一個節拍，形成連續彈反
+            const idx = GAME_STATE.enemy.comboIndex;
+            const currentAttack = GAME_STATE.enemy.comboQueue[idx];
+
+            GAME_STATE.player.status = 'parry';
+            GAME_STATE.player.timer = 180; 
+            GAME_STATE.player.swordAngle = -Math.PI / 4 * GAME_STATE.enemy.swordSide; 
+
+            // 削弱敵方韌性
+            const postureDamage = Math.round(GAME_STATE.enemy.maxPosture * 0.3); 
+            GAME_STATE.enemy.posture = Math.min(GAME_STATE.enemy.maxPosture, GAME_STATE.enemy.posture + postureDamage);
+            GAME_STATE.player.posture = Math.max(0, GAME_STATE.player.posture - 20);
+
+            audio.playPerfectParry();
+            triggerShake(14, 0.2);
+            triggerFlash();
+            
+            const midX = (canvas.width / window.devicePixelRatio) / 2;
+            const midY = (canvas.height / window.devicePixelRatio) * 0.65;
+            spawnParryParticles(midX, midY, true);
+
+            GAME_STATE.stats.perfectParries++;
+            showVerdict("PERFECT", "KANG! 完美彈反", "perfect");
+            updateUI();
+
+            // 檢查敵方是否崩潰
+            if (GAME_STATE.enemy.posture >= GAME_STATE.enemy.maxPosture) {
+                triggerEnemyBroken();
+                return;
+            }
+
+            // 像音遊一樣，在極短的 rest 休息後，自動開啟連擊中的下一招！
+            GAME_STATE.enemy.status = 'idle';
+            GAME_STATE.enemy.comboIndex++;
+            
+            if (window.nextAttackTimeout) clearTimeout(window.nextAttackTimeout);
+            window.nextAttackTimeout = setTimeout(() => {
+                triggerNextAttackInCombo();
+            }, currentAttack.rest);
+        }
+
+        // 普通防禦
+        function performNormalBlock() {
+            const idx = GAME_STATE.enemy.comboIndex;
+            const currentAttack = GAME_STATE.enemy.comboQueue[idx];
+
+            GAME_STATE.player.status = 'parry';
+            GAME_STATE.player.timer = 150;
+            GAME_STATE.player.swordAngle = -Math.PI / 6 * GAME_STATE.enemy.swordSide;
+
+            const postureDamage = Math.round(GAME_STATE.enemy.maxPosture * 0.12); 
+            GAME_STATE.enemy.posture = Math.min(GAME_STATE.enemy.maxPosture, GAME_STATE.enemy.posture + postureDamage);
+            GAME_STATE.player.posture = Math.min(GAME_STATE.player.maxPosture, GAME_STATE.player.posture + 6);
+
+            audio.playParry();
+            triggerShake(6, 0.12);
+
+            const midX = (canvas.width / window.devicePixelRatio) / 2;
+            const midY = (canvas.height / window.devicePixelRatio) * 0.65;
+            spawnParryParticles(midX, midY, false);
+
+            GAME_STATE.stats.normalBlocks++;
+            showVerdict("BLOCK", "DING! 防禦成功", "block");
+            updateUI();
+
+            if (GAME_STATE.player.posture >= GAME_STATE.player.maxPosture) {
+                triggerPlayerStun();
+                return;
+            } else if (GAME_STATE.enemy.posture >= GAME_STATE.enemy.maxPosture) {
+                triggerEnemyBroken();
+                return;
+            }
+
+            // 準備放連招下一招
+            GAME_STATE.enemy.status = 'idle';
+            GAME_STATE.enemy.comboIndex++;
+            
+            if (window.nextAttackTimeout) clearTimeout(window.nextAttackTimeout);
+            window.nextAttackTimeout = setTimeout(() => {
+                triggerNextAttackInCombo();
+            }, currentAttack.rest);
+        }
+
+        // 瞎按硬直懲罰
+        function triggerPunishment() {
+            GAME_STATE.player.status = 'punished';
+            GAME_STATE.player.timer = 400; // 0.4 秒硬直
+            GAME_STATE.player.swordAngle = Math.PI / 3; 
+
+            audio.playMiss();
+            showVerdict("MISS", "亂出招！硬直中 400ms", "punish");
+            document.getElementById('debug-state').innerText = '空揮落空，遭受懲罰！';
+        }
+
+        // 玩家挨打
+        function handlePlayerHurt() {
+            const idx = GAME_STATE.enemy.comboIndex;
+            const currentAttack = GAME_STATE.enemy.comboQueue[idx];
+
+            GAME_STATE.player.status = 'hurt';
+            GAME_STATE.player.timer = 280;
+            GAME_STATE.player.swordAngle = Math.PI / 2;
+
+            GAME_STATE.player.hp--;
+            GAME_STATE.player.posture = Math.min(GAME_STATE.player.maxPosture, GAME_STATE.player.posture + 35);
+
+            audio.playHurt();
+            triggerShake(25, 0.4);
+            
+            const playerVisualX = (canvas.width / window.devicePixelRatio) * 0.25;
+            const midY = (canvas.height / window.devicePixelRatio) * 0.65;
+            spawnSlashParticles(playerVisualX, midY);
+
+            updateUI();
+
+            if (GAME_STATE.player.hp <= 0) {
+                endGame();
+                return;
+            }
+
+            if (GAME_STATE.player.posture >= GAME_STATE.player.maxPosture) {
+                triggerPlayerStun();
+                return;
+            }
+
+            // 挨打了，敵人依舊會殘忍地執行完他的音遊連擊！
+            GAME_STATE.enemy.status = 'idle';
+            GAME_STATE.enemy.comboIndex++;
+            
+            if (window.nextAttackTimeout) clearTimeout(window.nextAttackTimeout);
+            window.nextAttackTimeout = setTimeout(() => {
+                triggerNextAttackInCombo();
+            }, currentAttack.rest);
+        }
+
+        // 玩家架勢崩潰眩暈
+        function triggerPlayerStun() {
+            hideComboIndicator();
+            GAME_STATE.player.status = 'stunned';
+            GAME_STATE.player.timer = 1200; 
+            GAME_STATE.player.posture = 0; 
+            GAME_STATE.player.hp--; 
+
+            audio.playHurt();
+            triggerShake(18, 0.5);
+            showVerdict("STUNNED", "架勢崩潰! 扣除生命1", "punish");
+            updateUI();
+
+            if (GAME_STATE.player.hp <= 0) {
+                endGame();
+            }
+        }
+
+        // 敵方架勢崩潰
+        function triggerEnemyBroken() {
+            hideComboIndicator();
+            if (window.nextAttackTimeout) clearTimeout(window.nextAttackTimeout);
+            if (window.nextComboTimeout) clearTimeout(window.nextComboTimeout);
+
+            GAME_STATE.enemy.status = 'broken';
+            GAME_STATE.enemy.timer = 5000; 
+            showVerdict("READY", "終結時刻！按格擋鍵處決！", "execute");
+            updateUI();
+        }
+
+        // 一閃處決
+        function executeEnemy() {
+            GAME_STATE.enemy.status = 'hurt';
+            GAME_STATE.enemy.timer = 800;
+
+            audio.playExecute();
+            triggerShake(35, 0.8);
+            triggerFlash();
+
+            const width = canvas.width / window.devicePixelRatio;
+            const height = canvas.height / window.devicePixelRatio;
+            
+            for (let i = 0; i < 40; i++) {
+                GAME_STATE.particles.push(new Particle(
+                    width * 0.25 + Math.random() * (width * 0.5), 
+                    height * 0.65 + (Math.random() - 0.5) * 60, 
+                    '#ef4444', 
+                    25, 6, 0.6, 'slash'
+                ));
+            }
+
+            GAME_STATE.kills++;
+            GAME_STATE.stage++;
+
+            showVerdict("EXECUTE", "一閃斬滅！晉級下一關", "execute");
+
+            if (window.nextAttackTimeout) clearTimeout(window.nextAttackTimeout);
+            if (window.nextComboTimeout) clearTimeout(window.nextComboTimeout);
+
+            setTimeout(() => {
+                setupNextEnemy();
+                updateUI();
+                // 進入新關卡，並開啟新一輪攻勢
+                startNewComboSequence();
+            }, 1200);
+        }
+
+        // ==========================================
+        // 5. 繪製與主循環
+        // ==========================================
+        let lastTime = performance.now();
+
+        function gameLoop(now) {
+            const dtMs = now - lastTime;
+            lastTime = now;
+
+            update(dtMs);
+            draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update(dtMs) {
+            if (GAME_STATE.cameraShake.duration > 0) {
+                GAME_STATE.cameraShake.duration -= dtMs / 1000;
+                const i = GAME_STATE.cameraShake.intensity;
+                GAME_STATE.cameraShake.x = (Math.random() - 0.5) * i;
+                GAME_STATE.cameraShake.y = (Math.random() - 0.5) * i;
+            } else {
+                GAME_STATE.cameraShake.x = 0;
+                GAME_STATE.cameraShake.y = 0;
+            }
+
+            for (let i = GAME_STATE.particles.length - 1; i >= 0; i--) {
+                GAME_STATE.particles[i].update(dtMs / 1000);
+                if (GAME_STATE.particles[i].life <= 0) {
+                    GAME_STATE.particles.splice(i, 1);
+                }
+            }
+
+            if (!GAME_STATE.isPlaying) return;
+
+            // 1. 玩家計時
+            if (GAME_STATE.player.timer > 0) {
+                GAME_STATE.player.timer -= dtMs;
+                if (GAME_STATE.player.timer <= 0) {
+                    GAME_STATE.player.status = 'idle';
+                    GAME_STATE.player.swordAngle = 0;
+                }
+            } else {
+                if (GAME_STATE.player.posture > 0 && GAME_STATE.player.status === 'idle') {
+                    GAME_STATE.player.posture = Math.max(0, GAME_STATE.player.posture - dtMs * 0.012);
+                    updateUI();
+                }
+            }
+
+            // 2. 敵人蓄力與攻擊判定
+            if (GAME_STATE.enemy.timer > 0) {
+                GAME_STATE.enemy.timer -= dtMs;
+                
+                if (GAME_STATE.enemy.timer <= 0) {
+                    // 蓄力完畢，瞬間進入閃光判定 300ms
+                    if (GAME_STATE.enemy.status === 'anticipating') {
+                        GAME_STATE.enemy.status = 'attacking';
+                        GAME_STATE.enemy.timer = GAME_STATE.enemy.activeWindow; // 300ms
+                        GAME_STATE.enemy.maxTimer = GAME_STATE.enemy.activeWindow;
+                        
+                        // 依照揮劍方向傾斜角度
+                        GAME_STATE.enemy.swordAngle = -Math.PI / 1.7 * GAME_STATE.enemy.swordSide; 
+                    } 
+                    // 300ms 閃光到期玩家未按鍵
+                    else if (GAME_STATE.enemy.status === 'attacking') {
+                        GAME_STATE.enemy.status = 'idle';
+                        handlePlayerHurt();
+                    }
+                    else if (GAME_STATE.enemy.status === 'broken') {
+                        GAME_STATE.enemy.status = 'idle';
+                        GAME_STATE.enemy.posture = Math.round(GAME_STATE.enemy.maxPosture * 0.4); 
+                        showVerdict("COOLDOWN", "處決時機已過！", "punish");
+                        updateUI();
+                        // 恢復連段
+                        startNewComboSequence();
+                    }
+                    else if (GAME_STATE.enemy.status === 'hurt') {
+                        GAME_STATE.enemy.status = 'idle';
+                        GAME_STATE.enemy.swordAngle = 0;
+                    }
+                }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const w = canvas.width / window.devicePixelRatio;
+            const h = canvas.height / window.devicePixelRatio;
+
+            ctx.save();
+            ctx.translate(GAME_STATE.cameraShake.x, GAME_STATE.cameraShake.y);
+
+            // 地平線
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, h * 0.75);
+            ctx.lineTo(w, h * 0.75);
+            ctx.stroke();
+
+            // 站台
+            drawPlatform(w * 0.25, h * 0.75, 75, '#12121e');
+            drawPlatform(w * 0.75, h * 0.75, 75, '#12121e');
+
+            GAME_STATE.player.x = w * 0.25;
+            GAME_STATE.player.y = h * 0.75 - 20;
+
+            GAME_STATE.enemy.x = w * 0.75;
+            GAME_STATE.enemy.y = h * 0.75 - 20;
+
+            // 繪製背景蓄力「警戒波紋」
+            if (GAME_STATE.enemy.status === 'anticipating') {
+                drawWarningVortex(ctx, GAME_STATE.enemy.x, GAME_STATE.enemy.y, GAME_STATE.enemy.timer, GAME_STATE.enemy.maxTimer);
+            }
+
+            // 1. 玩家
+            drawPlayer(ctx, GAME_STATE.player);
+
+            // 2. 敵人
+            drawEnemy(ctx, GAME_STATE.enemy);
+
+            // 3. 繪製精確的預警縮圈與「黃金超大十字閃光」
+            const midX = (GAME_STATE.player.x + GAME_STATE.enemy.x) / 2;
+            const midY = (GAME_STATE.player.y + GAME_STATE.enemy.y) / 2;
+
+            if (GAME_STATE.enemy.status === 'anticipating') {
+                // 預備蓄力時：繪製往中間收縮的精準縮縮圈
+                drawTargetRing(ctx, midX, midY, GAME_STATE.enemy.timer, GAME_STATE.enemy.maxTimer);
+            } else if (GAME_STATE.enemy.status === 'attacking') {
+                // 攻擊判定時間：爆發超大十字黃光
+                drawParryFlash(ctx, midX, midY, GAME_STATE.enemy.timer);
+            }
+
+            // 4. 特效粒子
+            GAME_STATE.particles.forEach(p => p.draw(ctx));
+
+            ctx.restore();
+        }
+
+        function drawPlatform(x, y, radius, color) {
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = 'rgba(0,0,0,0.6)';
+            ctx.beginPath();
+            ctx.ellipse(x, y, radius, radius * 0.28, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // 蓄力時向敵人身體吸入的氣流線
+        function drawWarningVortex(c, x, y, timeLeft, maxTime) {
+            c.save();
+            const progress = (maxTime - timeLeft) / maxTime;
+            c.strokeStyle = 'rgba(239, 68, 68, 0.18)';
+            c.lineWidth = 1.5;
+            c.shadowBlur = 12;
+            c.shadowColor = '#ef4444';
+            
+            const radius = (1 - progress) * 110 + 20;
+            c.beginPath();
+            c.arc(x, y - 25, radius, 0, Math.PI * 2);
+            c.stroke();
+            c.restore();
+        }
+
+        // 收縮預判環 (極為顯眼的對齊引導)
+        function drawTargetRing(c, x, y, timeLeft, maxTime) {
+            c.save();
+            c.translate(x, y - 10);
+            
+            const progress = timeLeft / maxTime; // 1 -> 0 收縮
+            const radius = 10 + progress * 95; // 逐漸收縮至 10px
+
+            c.shadowBlur = 15;
+            c.shadowColor = 'rgba(234, 179, 8, 0.45)';
+
+            // 外收縮圈
+            c.strokeStyle = '#eab308';
+            c.lineWidth = 3.8;
+            c.beginPath();
+            c.arc(0, 0, radius, 0, Math.PI * 2);
+            c.stroke();
+
+            // 中心定位小圓圈，提醒玩家目標判定點
+            c.fillStyle = 'rgba(234, 179, 8, 0.15)';
+            c.beginPath();
+            c.arc(0, 0, 10, 0, Math.PI * 2);
+            c.fill();
+            c.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            c.lineWidth = 1;
+            c.stroke();
+
+            // 收縮指引虛線
+            c.strokeStyle = 'rgba(234, 179, 8, 0.25)';
+            c.setLineDash([4, 4]);
+            c.beginPath();
+            c.moveTo(-radius, 0); c.lineTo(radius, 0);
+            c.moveTo(0, -radius); c.lineTo(0, radius);
+            c.stroke();
+
+            c.restore();
+        }
+
+        // 爆裂十字黃光 (300毫秒內判定)
+        function drawParryFlash(c, x, y, timeLeft) {
+            c.save();
+            c.translate(x, y - 10);
+
+            const lifeRatio = timeLeft / 300; 
+            const scale = 1.0 + (1.0 - lifeRatio) * 0.5; 
+            
+            c.shadowBlur = 35;
+            c.shadowColor = '#f59e0b';
+
+            // 1. 底層亮橘色擴散環
+            c.fillStyle = `rgba(249, 115, 22, ${lifeRatio * 0.35})`;
+            c.beginPath();
+            c.arc(0, 0, 55 * scale, 0, Math.PI * 2);
+            c.fill();
+
+            // 2. 中層黃金圓爆發
+            c.fillStyle = `rgba(234, 179, 8, ${lifeRatio * 0.7})`;
+            c.beginPath();
+            c.arc(0, 0, 28 * scale, 0, Math.PI * 2);
+            c.fill();
+
+            // 3. 超寬超長十字爆裂線（帶有羽化發光效果）
+            c.strokeStyle = `rgba(255, 255, 255, ${lifeRatio * 1.0})`;
+            c.lineWidth = 16 * scale; 
+            c.lineCap = 'round';
+            
+            c.beginPath();
+            c.moveTo(-115 * scale, 0);
+            c.lineTo(115 * scale, 0);
+            c.moveTo(0, -115 * scale);
+            c.lineTo(0, 115 * scale);
+            c.stroke();
+
+            // 4. 極致亮白核心內十字
+            c.strokeStyle = '#ffffff';
+            c.lineWidth = 6 * scale;
+            c.beginPath();
+            c.moveTo(-85 * scale, 0);
+            c.lineTo(85 * scale, 0);
+            c.moveTo(0, -85 * scale);
+            c.lineTo(0, 85 * scale);
+            c.stroke();
+
+            c.restore();
+        }
+
+        function drawPlayer(c, p) {
+            c.save();
+            c.translate(p.x, p.y);
+
+            c.shadowBlur = 20;
+            c.shadowColor = p.color;
+
+            let drawColor = p.color;
+            if (p.status === 'hurt') {
+                drawColor = '#ef4444';
+                c.translate((Math.random() - 0.5) * 8, 0);
+            } else if (p.status === 'punished') {
+                drawColor = '#52525b'; 
+            } else if (p.status === 'stunned') {
+                drawColor = '#d97706'; 
+            }
+            
+            c.fillStyle = drawColor;
+
+            // 身體
+            c.beginPath();
+            c.moveTo(0, -50);  
+            c.lineTo(24, 0);   
+            c.lineTo(-24, 0);  
+            c.closePath();
+            c.fill();
+
+            // 眼睛
+            c.strokeStyle = '#ffffff';
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(-10, -38);
+            c.lineTo(12, -38);
+            c.stroke();
+
+            if (p.status === 'stunned') {
+                c.fillStyle = '#f59e0b';
+                const orbit = 28;
+                const starX = Math.sin(performance.now() / 90) * orbit;
+                const starY = Math.cos(performance.now() / 90) * 8 - 62;
+                c.beginPath();
+                c.arc(starX, starY, 4, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            // 武器武士刀
+            c.translate(5, -20);
+            c.rotate(p.swordAngle);
+            
+            c.shadowColor = '#60a5fa';
+            c.strokeStyle = '#ffffff';
+            c.lineWidth = 4.5;
+            c.beginPath();
+            c.moveTo(0, 0);
+            c.lineTo(36, -36);
+            c.stroke();
+            
+            c.strokeStyle = '#e0f2fe';
+            c.lineWidth = 1.8;
+            c.beginPath();
+            c.moveTo(0, 0);
+            c.lineTo(34, -34);
+            c.stroke();
+
+            c.restore();
+        }
+
+        function drawEnemy(c, e) {
+            c.save();
+            c.translate(e.x, e.y);
+
+            c.shadowBlur = 20;
+            c.shadowColor = e.color;
+
+            let bodyColor = e.color;
+            if (e.status === 'anticipating') {
+                const alpha = 0.55 + Math.sin(performance.now() / 20) * 0.4;
+                bodyColor = `rgba(239, 68, 68, ${alpha})`;
+                c.translate((Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 2.5);
+            } else if (e.status === 'broken') {
+                bodyColor = '#10b981'; 
+            } else if (e.status === 'hurt') {
+                bodyColor = '#ffffff'; 
+            }
+
+            c.fillStyle = bodyColor;
+
+            c.beginPath();
+            c.moveTo(-20, -52);
+            c.lineTo(20, -52);
+            c.lineTo(14, 0);
+            c.lineTo(-14, 0);
+            c.closePath();
+            c.fill();
+
+            c.strokeStyle = e.status === 'broken' ? '#ffffff' : '#fbbf24';
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(-14, -41);
+            c.lineTo(8, -41);
+            c.stroke();
+
+            // 敵方大劍
+            c.translate(-5, -25);
+            
+            let finalAngle = e.swordAngle;
+            if (e.status === 'anticipating') {
+                // 蓄力時向後仰且發顫 (由 swordSide 決定仰角方向)
+                finalAngle = (Math.PI / 3.5 * e.swordSide) + Math.sin(performance.now() / 25) * 0.12;
+            } else if (e.status === 'broken') {
+                finalAngle = Math.PI * 0.65;
+            } else if (e.status === 'idle') {
+                finalAngle = 0;
+            }
+
+            c.rotate(finalAngle);
+
+            c.shadowColor = e.color;
+            c.strokeStyle = '#ffffff';
+            c.lineWidth = 6.5;
+            c.beginPath();
+            c.moveTo(0, 0);
+            c.lineTo(-48 * e.swordSide, -48);
+            c.stroke();
+
+            c.strokeStyle = e.color;
+            c.lineWidth = 2.5;
+            c.beginPath();
+            c.moveTo(0, 0);
+            c.lineTo(-45 * e.swordSide, -45);
+            c.stroke();
+
+            // 蓄力時劍身閃爍粒子氣場
+            if (e.status === 'anticipating' && Math.random() < 0.35) {
+                GAME_STATE.particles.push(new Particle(
+                    e.x - (30 * e.swordSide) + (Math.random() - 0.5) * 20, 
+                    e.y - 60 + (Math.random() - 0.5) * 20, 
+                    '#ef4444', 3, 2, 0.3, 'spark'
+                ));
+            }
+
+            c.restore();
+        }
+
+        // ==========================================
+        // 6. UI 更新與控制
+        // ==========================================
+        function updateUI() {
+            document.getElementById('stage-display').innerText = `STAGE ${GAME_STATE.stage}`;
+            
+            const hearts = '❤️ '.repeat(Math.max(0, GAME_STATE.player.hp));
+            document.getElementById('player-hp').innerText = hearts || '💀 陣亡';
+
+            const playerPostPct = Math.min(100, (GAME_STATE.player.posture / GAME_STATE.player.maxPosture) * 100);
+            const playerBar = document.getElementById('player-posture-bar');
+            playerBar.style.width = `${playerPostPct}%`;
+            document.getElementById('player-posture-txt').innerText = `${Math.round(playerPostPct)}%`;
+            
+            if (playerPostPct > 75) {
+                playerBar.className = "h-full bg-gradient-to-r from-red-600 to-yellow-400 transition-all duration-100 animate-pulse shadow-[0_0_12px_#ef4444]";
+            } else {
+                playerBar.className = "h-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-100 shadow-[0_0_8px_rgba(59,130,246,0.5)]";
+            }
+
+            const enemyPostPct = Math.min(100, (GAME_STATE.enemy.posture / GAME_STATE.enemy.maxPosture) * 100);
+            document.getElementById('enemy-posture-bar').style.width = `${enemyPostPct}%`;
+            document.getElementById('enemy-posture-txt').innerText = `${Math.round(enemyPostPct)}%`;
+            document.getElementById('enemy-name').innerText = GAME_STATE.enemy.name;
+
+            const statusTxt = document.getElementById('enemy-status');
+            if (GAME_STATE.enemy.status === 'broken') {
+                statusTxt.classList.remove('hidden');
+                document.getElementById('enemy-posture-bar').className = "h-full bg-gradient-to-l from-green-500 to-emerald-400 transition-all duration-100 animate-pulse shadow-[0_0_12px_#10b981]";
+            } else {
+                statusTxt.classList.add('hidden');
+                document.getElementById('enemy-posture-bar').className = "h-full bg-gradient-to-l from-red-600 to-orange-400 transition-all duration-100 shadow-[0_0_8px_rgba(239,68,68,0.5)]";
+            }
+        }
+
+        function endGame() {
+            GAME_STATE.isPlaying = false;
+            hideComboIndicator();
+            if (window.nextAttackTimeout) clearTimeout(window.nextAttackTimeout);
+            if (window.nextComboTimeout) clearTimeout(window.nextComboTimeout);
+
+            document.getElementById('modal-overlay').classList.remove('hidden');
+            document.getElementById('modal-title').innerText = "戰 敗 離 場";
+            document.getElementById('modal-title').className = "text-4xl md:text-5xl font-black tracking-widest text-red-500 action-font filter drop-shadow-[0_0_10px_rgba(239,68,68,0.5)]";
+            document.getElementById('modal-desc').innerText = "你在極高節奏的連斬劈殺下敗北。像玩節奏音遊一樣，把握每一次黃光爆發彈反！";
+            
+            document.getElementById('game-stats').classList.remove('hidden');
+            document.getElementById('stat-stage').innerText = GAME_STATE.stage;
+            document.getElementById('stat-kills').innerText = GAME_STATE.kills;
+            document.getElementById('stat-parries').innerText = GAME_STATE.stats.perfectParries;
+            document.getElementById('stat-blocks').innerText = GAME_STATE.stats.normalBlocks;
+
+            document.getElementById('start-btn').innerText = "重新入局";
+        }
+
+        // ==========================================
+        // 7. 輸入監聽
+        // ==========================================
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                handleParryInput();
+            }
+        });
+
+        const parryBtn = document.getElementById('parry-btn');
+        parryBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            handleParryInput();
+        });
+        
+        parryBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleParryInput();
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            handleParryInput();
+        });
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            audio.init();
+            document.getElementById('modal-overlay').classList.add('hidden');
+            initGame();
+        });
+
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
